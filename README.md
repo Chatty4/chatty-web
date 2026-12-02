@@ -29,9 +29,17 @@ npm run dev
 ```
 
 Open http://localhost:5173. You can register, log in, create and join teams, use channels and DMs, and send,
-edit and delete messages, with reactions, pins, unread badges, read receipts in private channels and DMs,
-presence dots and a typing indicator. A public
-channel you open without joining updates live too. Logging in needs chatty-core running, and messages need
+edit, delete, reply to and forward messages, with reactions, pins, unread badges, read receipts in private
+channels and DMs, presence dots and a typing indicator. A public channel you open without joining updates live
+too. The logo opens the Home page (`/?home`); a team you aren't in sends you home.
+
+Reply (on a message's toolbar, or swipe it to the right on a phone) shows the message above the composer, and the
+sent reply shows a quote of it that follows its edits and delete and jumps to it on click. A reply to your
+message counts like a mention for the unread badges and push.
+
+The search button in a channel's header opens a panel with two tabs: Messages (`GET /search`) and Files
+(`GET /search/attachments`, by name and by the colors, objects and text chatty-chat's labeler found in them; the
+newest files until you type). A channel's details also have a Files tab (`src/features/search/`). Logging in needs chatty-core running, and messages need
 chatty-chat. `/status` calls each backend's `/health` through the proxy, to check that the wiring works.
 
 Emoticons typed in a message, such as `:)`, `:D` or `<3`, become emoji when a space, a new line or sending
@@ -104,7 +112,7 @@ npm run test:watch  # Vitest, on every change
 Tests sit next to the code as `*.test.ts`. They cover the logic without a browser: the message, unread,
 presence, typing and read-receipt stores, reconnect helpers, permissions, when to reload the sidebar or watch a channel,
 the file checks, which files have a preview, emoticons, the image grid layout, the DM order, which links count
-as GIFs, and other pure functions.
+as GIFs, the forward sends and their retries, and other pure functions.
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, `lint`, `typecheck`, `test` and `build` on Node 24, on every pull
 request and on pushes to `dev` and `main`.
@@ -208,7 +216,8 @@ chatty-chat's push worker sends a Web Push for new messages while Chatty isn't o
 - **A session that ends without the logout button** (expired, revoked, deactivated, or logged out in another
   tab): the browser is unsubscribed too. There is no token left for the `DELETE`; the push service answers
   410 to the next push and the worker deletes the row.
-- **The service worker** shows one notification per channel (a newer one replaces it). A click opens
+- **The service worker** shows "New message", "New reply to your message" or "You were mentioned", one
+  notification per channel (a newer one replaces it). A click opens
   `/teams/{team_id}/channels/{channel_id}` in an open Chatty tab, or in a new one.
 
 ## Project layout
@@ -225,21 +234,22 @@ src/
   components/
     ui/                 generic components (Button, Input, FormField, ...; shadcn ones too)
     app/                the app shell: team rail, sidebar, header, user menu, ...
-  features/<name>/      auth, channels, files, gifs, invites, messages, presence, profile, push, reads,
-                        teams, typing, unread, voice, ws
+  features/<name>/      auth, channels, files, forward, gifs, invites, messages, presence, profile, push,
+                        reads, search, teams, typing, unread, voice, ws
     fetchers/           API calls
     hooks/              state and logic
-    store/              messages, presence, reads, typing, unread: the pure state changes, tested without a
-                        browser
+    store/              messages, presence, reads, typing, unread, forward: the pure state changes, tested
+                        without a browser
     ui/                 the feature's components
     utils/              pure helpers (validation, error messages, ...)
     types.ts            the feature's types (from the contracts)
     index.ts            what other code may import
-  hooks/                shared hooks (useTheme, useConfirm, useTabVisible)
+  hooks/                shared hooks (useTheme, useConfirm, useTabVisible, useCountdown)
   lib/
     api.ts              API client: Authorization header, refresh on 401, contract error body -> ApiError
     api-error.ts        ApiError and how a response becomes one
-    config.ts           API base paths, VAPID public key
+    config.ts           API base paths, VAPID public key, GIPHY key
+    retry-after.ts      how long a 429 asks to wait, as text and as a countdown
     session.ts          the tokens: storage, refresh, other tabs
     session-sync.ts     whether a token another tab shares belongs to this tab's login
     theme.ts            light and dark theme
